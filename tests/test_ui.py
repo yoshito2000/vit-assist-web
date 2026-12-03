@@ -63,6 +63,14 @@ with sync_playwright() as pw:
     assert page.locator('#resolveDispatch').is_visible()
     page.click('#resolveDispatch')
     assert page.evaluate('localStorage.getItem("vit-dispatch-uncertain-v1")') is None
+    # Multiple published matches require the person to select; no invented ID.
+    page.check('#preregister');page.fill('#draftTitle','未公開テスト作品（字幕版）');page.fill('#draftTime','12:00')
+    page.evaluate("""()=>{const theater=document.querySelector('#theater').value,day=document.querySelector('#day').value,title='未公開テスト作品（字幕版）';const showings=[1,2].map(n=>({title,screen:'スクリーン'+n,equipment:'',status:'販売対象外・期間外',display:'12:00 / スクリーン'+n,request:{theater,day,title,preferred:'12:00',selection_id:String(n).repeat(64)}}));applyCatalog({schema_version:1,ok:true,kind:'showtimes',run_id:'555',theater,day,showings},{id:'555',theater,day})}""")
+    assert not page.is_checked('#preregister')
+    assert page.input_value('#showing')==''
+    page.select_option('#movie','未公開テスト作品（字幕版）')
+    assert page.locator('#showing option').count()==3
+    assert page.input_value('#showing')==''
     assert not errors,errors
     browser.close()
 server.shutdown()

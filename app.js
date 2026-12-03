@@ -45,7 +45,7 @@ function refresh(){
   $("draftfields").hidden=!$("preregister").checked;
   $("selection").hidden=$("preregister").checked;
   if($("preregister").checked)$("mode").value="CONFIRM";
-  try{$("saleDisplay").textContent="販売開始："+VitPreregistration.saleLabel(VitPreregistration.saleTime($("day").value,$("salePlan").value,$("specialSale").value?$("specialSale").value+"+09:00":"",$("memberEligible").value==="true",$("saleRule").value||null))}catch(e){$("saleDisplay").textContent=e.message}
+  try{$("saleDisplay").textContent="販売開始："+VitPreregistration.saleLabel(VitPreregistration.saleTime($("day").value,$("salePlan").value,$("specialSale").value?$("specialSale").value+"+09:00":"",$("memberEligible").value==="true",$("saleRule").value||null))+( $("saleSource").value&&$("saleVerified").value?" ／本人の公式告知確認記録あり（システム未検証）":$("specialSale").value?" ／未確認の入力日時":" ／一般規則から計算・当該興行は未確認")}catch(e){$("saleDisplay").textContent=e.message}
   $("second").hidden=$("count").value!=="2";
   $("exactwrap").hidden=$("preference").value!=="exact";
   $("waitwrap").hidden=$("mode").value!=="CONFIRM";
