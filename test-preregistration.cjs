@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {saleTime,validateDraft,toRequest}=require('./preregistration.js');
+let n=0;const test=(name,f)=>{try{f();n++}catch(e){throw Error(name+': '+e.message)}};
+const theaters={'TOHOシネマズ 新宿':'https://example.invalid'};
+const base={schema:'vit-preregistration-v1',theater:'TOHOシネマズ 新宿',day:'2026-12-11',title:'未公開作品（字幕版）',preferred:'12:00',screen:'',kinds:['一般','大学生'],preference:'exact',seatText:'A1,A2',plan:'guest',sale_at:'',wait:true,poll_attempts:1};
+test('guest time',()=>assert.equal(saleTime(base.day),Date.parse('2026-12-09T00:00:00+09:00')));
+test('light time',()=>assert.equal(saleTime(base.day,'light'),saleTime(base.day)));
+for(const p of ['standard','premium'])test(p,()=>assert.equal(saleTime(base.day,p),Date.parse('2026-12-08T21:00:00+09:00')));
+test('special override',()=>assert.equal(saleTime(base.day,'premium','2026-12-07T18:30+09:00'),Date.parse('2026-12-07T09:30Z')));
+test('year boundary',()=>assert.equal(saleTime('2027-01-01'),Date.parse('2026-12-30T00:00:00+09:00')));
+test('leap year',()=>assert.equal(saleTime('2028-03-01'),Date.parse('2028-02-28T00:00:00+09:00')));
+test('unpublished draft',()=>assert.equal(validateDraft({...base,preferred:''},theaters).preferred,''));
+test('unknown time no dispatch',()=>assert.throws(()=>toRequest({...base,preferred:''},theaters)));
+test('unpublished request',()=>{const r=toRequest(base,theaters);assert.equal(r.selection_id,null);assert.equal(r.max_yen,5000);assert.deepEqual({...r.tickets},{一般:1,大学生:1});assert.equal(r.split,false)});
+test('no credentials saved',()=>assert.equal(validateDraft({...base,token:'secret'},theaters).token,undefined));
+for(const bad of [{title:'*'},{day:'2026-02-29'},{preferred:'24:00'},{sale_at:'2026-12-07T18:30'},{sale_at:'2026-02-30T18:30+09:00'},{sale_at:'2026-12-11T12:00+09:00'},{kinds:[]},{kinds:['一般','一般','一般']},{seatText:'A1,A-1'},{seatText:'HC1,HC2'},{poll_attempts:4},{plan:'unknown'},{theater:'wrong'}])test(JSON.stringify(bad),()=>assert.throws(()=>validateDraft({...base,...bad},theaters)));
+console.log(`${n} preregistration assertions passed`);

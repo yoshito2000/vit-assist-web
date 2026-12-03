@@ -1,0 +1,21 @@
+name: Web offline validation
+on:
+  push:
+    branches: [checkout-integration]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node test-preregistration.cjs
+      - run: node --check app.js
+      - run: python3 -m pip install playwright==1.62.0
+      - run: python3 -m playwright install --with-deps chromium
+      - run: python3 tests/test_ui.py
