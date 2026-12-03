@@ -1,3 +1,9 @@
+function makeReviewHandoff(request,screen){
+  const h=makeCheckoutHandoff(request,screen);
+  if(h.preference!=="exact")throw Error("購入照合は座席番号指定のみ対応しています");
+  if(/^0{64}$/.test(h.selection_id))throw Error("テスト用上映IDは使用できません");
+  return h;
+}
 function makeRequest(row,theater,day,kinds,pref,seatText,mode,wait) {
   if(!row || !row.request || row.request.theater!==theater || row.request.day!==day || row.request.title!==row.title || !/^[0-9a-f]{64}$/.test(row.request.selection_id) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.request.preferred)) throw Error("上映候補を取得し直してください");
   if(!Array.isArray(kinds)||kinds.length<1||kinds.length>2||kinds.some(k=>typeof k!=="string"||!k.trim()||k!==k.trim()||k.length>80||/[\x00-\x1f\x7f]/.test(k))) throw Error("券種を人数分入力してください");
@@ -23,7 +29,7 @@ function validateCatalog(data,pending) {
 const REPO="yoshito2000/vit-assist", API="https://api.github.com/repos/"+REPO, GH="https://github.com/"+REPO;
 const $=id=>document.getElementById(id);
 let token="", theaters={}, rows=[], pending=null, busy=false, ready=false, confirmSent=false;
-const controls=["connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","resume","import"];
+const controls=["connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","checkoutCopy","resume","import"];
 function status(message,state=""){ $("status").textContent=message; $("status").dataset.state=state; }
 function jstDate(offset=0){const d=new Date(Date.now()+offset*86400000);return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
 function opt(label,value){const o=document.createElement("option");o.textContent=label;o.value=value;return o}
@@ -47,6 +53,8 @@ function refresh(){
   $("showing").disabled=!$("movie").value||rows.length===0;
   $("submit").disabled=!token||!value||!$("approve").checked||confirmSent||active;
   $("copy").disabled=!value;
+  $("checkoutCopy").disabled=true;
+  if(value){try{makeReviewHandoff(value,selected().screen);$("checkoutCopy").disabled=false}catch{}}
   $("resume").disabled=!token||!pending||pending.finished;
   $("import").disabled=!(pending&&pending.kind==="catalog"&&pending.importable);
 }
@@ -148,6 +156,7 @@ $("submit").addEventListener("click",()=>withBusy(async()=>{
 }));
 $("resume").addEventListener("click",()=>withBusy(async()=>{if(!pending||pending.finished)throw Error("確認対象の実行がありません");await watch(pending)}));
 $("copy").addEventListener("click",()=>withBusy(async()=>{await navigator.clipboard.writeText(JSON.stringify(request(),null,2));status("条件JSONをコピーしました。トークンは含みません。","ok")}));
+$("checkoutCopy").addEventListener("click",()=>withBusy(async()=>{const handoff=makeReviewHandoff(request(),selected().screen);if(new Date(handoff.day+"T"+handoff.preferred+":00+09:00").getTime()<=Date.now())throw Error("上映開始済みです。候補を取り直してください");await navigator.clipboard.writeText(JSON.stringify(handoff,null,2));status("購入照合用JSONをコピーしました。券種："+Object.entries(handoff.tickets).map(([k,n])=>k+" "+n+"枚").join(" / ")+"。トークンは含みません。公式画面で条件を確認してください。","ok")}));
 $("import").addEventListener("change",()=>withBusy(async()=>{const file=$("import").files[0];$("import").value="";if(!file||file.size>2000000||!pending?.importable)throw Error("候補ファイルを確認してください");const data=file.name.toLowerCase().endsWith(".zip")?await readZip(await file.arrayBuffer()):JSON.parse(await file.text());applyCatalog(data,pending);pending.finished=true;status("候補ファイルを読み込みました。","ok")}));
 $("day").min=jstDate();$("day").max=jstDate(90);$("day").value=jstDate();
 fetch("theaters.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
