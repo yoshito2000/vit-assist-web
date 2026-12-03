@@ -115,7 +115,7 @@ async function watch(p){
           try{applyHandoff(await getArtifact(p,"purchase-handoff","handoff.json"),p);p.importable=false;$("importwrap").hidden=true}
           catch{status("Actionsは成功しました。実行詳細の purchase-handoff をダウンロードし、ZIPまたはhandoff.jsonを下から読み込んでください。","error");return}
         }
-        p.finished=true;status("Actionsが成功しました。LINE通知と公式サイトを確認してください。購入完了ではありません。","ok")
+        p.finished=true;status(p.request?.plan!=="guest"?"Actionsが成功しました。会員購入は自動照合の対象外です。LINEの公式劇場リンクから本人がログインし、対象回・席・券種・合計を確認してください。購入完了ではありません。":"Actionsが成功しました。LINE通知と公式サイトを確認してください。購入完了ではありません。","ok")
       }
       localStorage.setItem("vit-pending-v1",JSON.stringify(p));
       return;

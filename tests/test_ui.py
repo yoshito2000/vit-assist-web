@@ -71,6 +71,11 @@ with sync_playwright() as pw:
     page.select_option('#movie','未公開テスト作品（字幕版）')
     assert page.locator('#showing option').count()==3
     assert page.input_value('#showing')==''
+    page.select_option('#salePlan','premium')
+    assert page.locator('#checkoutCopy').is_disabled()
+    assert '定刻起動＝' in page.inner_text('body')
+    assert '本システムにはありません' in page.inner_text('body')
+    assert 'ゲスト購入・座席番号指定のみ対応' in page.inner_text('body')
     assert not errors,errors
     browser.close()
 server.shutdown()
