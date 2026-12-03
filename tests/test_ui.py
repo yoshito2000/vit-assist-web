@@ -52,6 +52,14 @@ with sync_playwright() as pw:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.click('#deleteDraft')
     assert page.evaluate('localStorage.getItem("vit-preregistration-v1")') is None
+    page.evaluate('localStorage.setItem("vit-dispatch-uncertain-v1",JSON.stringify({kind:"assist"}));refresh()')
+    assert page.locator('#submit').is_disabled()
+    assert page.locator('#catalog').is_disabled()
+    assert page.locator('#resolveDispatch').is_visible()
+    page.reload();page.wait_for_function('document.querySelector("#theater").disabled === false')
+    assert page.locator('#resolveDispatch').is_visible()
+    page.click('#resolveDispatch')
+    assert page.evaluate('localStorage.getItem("vit-dispatch-uncertain-v1")') is None
     assert not errors,errors
     browser.close()
 server.shutdown()

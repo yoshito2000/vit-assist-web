@@ -29,7 +29,7 @@ function validateCatalog(data,pending) {
 const REPO="yoshito2000/vit-assist", API="https://api.github.com/repos/"+REPO, GH="https://github.com/"+REPO;
 const $=id=>document.getElementById(id);
 let token="", theaters={}, rows=[], pending=null, busy=false, ready=false, confirmSent=false;
-const controls=["preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts","saveDraft","loadDraft","deleteDraft","connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","checkoutCopy","resume","import"];
+const controls=["preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts","saveDraft","loadDraft","deleteDraft","resolveDispatch","connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","checkoutCopy","resume","import"];
 function status(message,state=""){ $("status").textContent=message; $("status").dataset.state=state; }
 function jstDate(offset=0){const d=new Date(Date.now()+offset*86400000);return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
 function opt(label,value){const o=document.createElement("option");o.textContent=label;o.value=value;return o}
@@ -57,11 +57,13 @@ function refresh(){
   $("token").disabled=!!token;
   $("disconnect").disabled=!token;
   $("theater").disabled=!ready;
-  const active=!!pending&&!pending.finished&&!pending.importable;
-  $("catalog").disabled=!token||!ready||!$("theater").value||!$("day").value||active;
+  const active=!!pending&&!pending.finished&&(pending.kind==="assist"||!pending.importable);
+  const uncertain=!!localStorage.getItem("vit-dispatch-uncertain-v1");
+  $("resolveDispatch").hidden=!uncertain;
+  $("catalog").disabled=!token||!ready||!$("theater").value||!$("day").value||active||uncertain;
   $("movie").disabled=rows.length===0;
   $("showing").disabled=!$("movie").value||rows.length===0;
-  $("submit").disabled=!token||!value||!$("approve").checked||confirmSent||active;
+  $("submit").disabled=!token||!value||!$("approve").checked||confirmSent||active||uncertain;
   $("copy").disabled=!value;
   $("checkoutCopy").disabled=true;
   if(value){try{makeReviewHandoff(value,selected()?.screen);$("checkoutCopy").disabled=false}catch{}}
@@ -82,11 +84,13 @@ async function withBusy(fn){if(busy)return;busy=true;refresh();try{await fn()}ca
 async function dispatch(workflow,inputs,kind){
   pending=null;$("runlink").href=GH+"/actions/workflows/"+workflow;$("runlink").hidden=false;
   const dispatchSentAt=new Date().toISOString();
+  localStorage.setItem("vit-dispatch-uncertain-v1",JSON.stringify({kind,dispatchSentAt}));
   let res;try{res=await api("/actions/workflows/"+workflow+"/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs})})}catch(e){throw Error("実行受付を確認できません。自動再送しません。Actions一覧で元の実行を確認してください。 "+e.message)}
   let result;try{result=await res.json()}catch{throw Error("実行IDを取得できません。再送せずActions一覧を確認してください。")}
   const id=String(result.workflow_run_id??"");if(!/^\d+$/.test(id))throw Error("実行IDがありません。再送せずActions一覧を確認してください。");
   pending={id,kind,dispatchSentAt,dispatchAcknowledgedAt:new Date().toISOString(),request:kind==="assist"?JSON.parse(inputs.request):null,theater:$("theater").value,day:$("day").value,mode:kind==="assist"?JSON.parse(inputs.request).mode:null,finished:false,importable:false};
   localStorage.setItem("vit-pending-v1",JSON.stringify(pending));
+  localStorage.removeItem("vit-dispatch-uncertain-v1");
   $("runlink").href=GH+"/actions/runs/"+id;
   return pending;
 }
@@ -95,7 +99,7 @@ async function watch(p){
   for(let i=0;i<30;i++){
     const run=await (await api("/actions/runs/"+p.id)).json();
     if(String(run.id)!==p.id)throw Error("実行IDが一致しません");
-    p.actionsCreatedAt=run.created_at||null;p.workflowStartedAt=run.run_started_at||null;localStorage.setItem("vit-pending-v1",JSON.stringify(p));
+    p.actionsCreatedAt=run.created_at||null;p.workflowStartedAt=run.run_started_at||null;$("timingDisplay").textContent=["端末の送信："+p.dispatchSentAt,"端末の受付応答："+p.dispatchAcknowledgedAt,"Actions作成："+(p.actionsCreatedAt||"未取得"),"ワークフロー開始："+(p.workflowStartedAt||"未取得"),"待機終了・上映回発見：実行詳細の VIT_TIMING または timing アーティファクト参照"].join("\n");localStorage.setItem("vit-pending-v1",JSON.stringify(p));
     if(run.status==="completed"){
       if(run.conclusion!=="success"){p.finished=true;throw Error("Actions終了："+run.conclusion+"。実行詳細を確認してください。自動再実行しません。")}
       const jobs=await (await api("/actions/runs/"+p.id+"/jobs?per_page=100")).json();
@@ -155,10 +159,10 @@ $("connect").addEventListener("click",()=>withBusy(async()=>{
   if(!entered.startsWith("github_pat_"))throw Error("対象リポジトリ限定の Fine-grained PAT を使用してください。");
   token=entered;try{const r=await (await api("/actions/workflows/catalog.yml")).json();if(r.state!=="active")throw Error("候補取得ワークフローが無効です");$("connection").textContent="接続済み（候補取得ワークフローの読み取り確認）。実行権限は起動時に確認します。";status("接続しました。劇場と鑑賞日を指定してください。","ok")}catch(e){token="";$("connection").textContent="未接続";throw e}
 }));
-$("disconnect").addEventListener("click",()=>{token="";pending=null;invalidate();$("runlink").hidden=true;$("connection").textContent="接続解除しました。";status("トークンを消去しました。既に開始したActionsは停止しません。");refresh()});
+$("disconnect").addEventListener("click",()=>{token="";invalidate();$("connection").textContent="接続解除しました。";status("トークンを消去しました。既に開始したActionsは停止しません。");refresh()});
 $("theater").addEventListener("change",()=>{invalidate();official()});$("day").addEventListener("change",invalidate);
 $("catalog").addEventListener("click",()=>withBusy(async()=>{
-  if(pending&&!pending.finished&&!pending.importable)throw Error("実行中です。同じ実行の状態を確認してください");
+  if(pending&&!pending.finished&&(pending.kind==="assist"||!pending.importable))throw Error("実行中です。同じ実行の状態を確認してください");
   const theater=$("theater").value,day=$("day").value;
   if(!theaters[theater]||day<jstDate()||day>jstDate(90))throw Error("劇場と今日から90日以内の日付を指定してください");
   invalidate();status("上映候補取得を受け付けています…");const p=await dispatch("catalog.yml",{theater,day},"catalog");await watch(p);
@@ -168,7 +172,7 @@ $("showing").addEventListener("change",()=>{const r=selected();$("showdetail").t
 for(const id of ["count","ticket1","ticket2","preference","exact","mode","wait","preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts"])$(id).addEventListener("input",clearApproval);
 $("approve").addEventListener("change",refresh);
 $("submit").addEventListener("click",()=>withBusy(async()=>{
-  if(pending&&!pending.finished&&!pending.importable)throw Error("実行中です。同じ実行の状態を確認してください");
+  if(pending&&!pending.finished&&(pending.kind==="assist"||!pending.importable))throw Error("実行中です。同じ実行の状態を確認してください");
   if(!$("approve").checked||confirmSent)throw Error("条件の確認が必要です");
   const data=request();if(new Date(data.day+"T"+data.preferred+":00+09:00").getTime()<=Date.now())throw Error("上映開始済みです。候補を取り直してください");
   if(data.wait&&VitPreregistration.saleTime(data.day,data.plan,data.sale_at||"")-Date.now()>600000)throw Error("販売開始まで10分以上あります。条件を保存し、開始5〜10分前に起動してください");
@@ -179,7 +183,7 @@ $("submit").addEventListener("click",()=>withBusy(async()=>{
 $("resume").addEventListener("click",()=>withBusy(async()=>{if(!pending||pending.finished)throw Error("確認対象の実行がありません");await watch(pending)}));
 $("copy").addEventListener("click",()=>withBusy(async()=>{await navigator.clipboard.writeText(JSON.stringify(request(),null,2));status("条件JSONをコピーしました。トークンは含みません。","ok")}));
 $("checkoutCopy").addEventListener("click",()=>withBusy(async()=>{const handoff=makeReviewHandoff(request(),selected().screen);if(new Date(handoff.day+"T"+handoff.preferred+":00+09:00").getTime()<=Date.now())throw Error("上映開始済みです。候補を取り直してください");await navigator.clipboard.writeText(JSON.stringify(handoff,null,2));status("購入照合用JSONをコピーしました。券種："+Object.entries(handoff.tickets).map(([k,n])=>k+" "+n+"枚").join(" / ")+"。トークンは含みません。公式画面で条件を確認してください。","ok")}));
-$("import").addEventListener("change",()=>withBusy(async()=>{const file=$("import").files[0];$("import").value="";if(!file||file.size>2000000||!pending?.importable)throw Error("候補ファイルを確認してください");const data=file.name.toLowerCase().endsWith(".zip")?await readZip(await file.arrayBuffer(),pending.kind==="catalog"?"catalog.json":"handoff.json"):JSON.parse(await file.text());if(pending.kind==="catalog")applyCatalog(data,pending);else applyHandoff(data,pending);pending.finished=true;status("候補ファイルを読み込みました。","ok")}));
+$("import").addEventListener("change",()=>withBusy(async()=>{const file=$("import").files[0];$("import").value="";if(!file||file.size>2000000||!pending?.importable)throw Error("候補ファイルを確認してください");const data=file.name.toLowerCase().endsWith(".zip")?await readZip(await file.arrayBuffer(),pending.kind==="catalog"?"catalog.json":"handoff.json"):JSON.parse(await file.text());if(pending.kind==="catalog")applyCatalog(data,pending);else applyHandoff(data,pending);pending.finished=true;pending.importable=false;localStorage.setItem("vit-pending-v1",JSON.stringify(pending));$("importwrap").hidden=true;status("結果ファイルを読み込みました。","ok")}));
 $("day").min=jstDate();$("day").max=jstDate(90);$("day").value=jstDate();
 fetch("theaters.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
   theaters=Object.fromEntries(Object.entries(data).filter(([k,v])=>typeof k==="string"&&typeof v==="string"&&/^https:\/\/hlo\.tohotheater\.jp\/net\/schedule\/\d+\/TNPI2000J01\.do$/.test(v)));
@@ -215,3 +219,5 @@ try {
    status("前の実行が残っています。GitHub接続後「同じ実行の状態を確認」を押してください。条件は「保存した条件を読み込む」で復元できます。");refresh();
  }
 }catch{status("保存された実行情報を読み込めません。再送前にActions一覧を確認してください。","error")}
+
+$("resolveDispatch").addEventListener("click",()=>{localStorage.removeItem("vit-dispatch-uncertain-v1");status("再送停止を解除しました。既存Actionsが動いている場合は新しく起動しないでください。");refresh()});
