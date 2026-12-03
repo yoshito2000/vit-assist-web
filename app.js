@@ -198,6 +198,7 @@ $("deleteDraft").addEventListener("click",()=>withBusy(async()=>{localStorage.re
 function applyHandoff(h,p){
  const c=p.request;
  if(!c||h?.source_run_id!==p.id||h.schema!=="vit-checkout-v1")throw Error("購入条件と実行IDが一致しません");
+ if(JSON.stringify(request())!==JSON.stringify(c))throw Error("画面条件が実行時から変更されています。保存した元条件を読み込んでください");
  const norm=s=>typeof s==="string"?s.normalize("NFKC").replace(/\s+/g,""):"";
  if(!["theater","title","day"].every(k=>norm(h[k])===norm(c[k]))||h.preferred!==c.preferred||c.screen&&norm(c.screen)!==norm(h.screen))throw Error("取得した上映回と事前条件が一致しません");
  const approved=makeCheckoutHandoff({...c,selection_id:h.selection_id},h.screen);

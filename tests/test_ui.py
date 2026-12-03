@@ -46,6 +46,9 @@ with sync_playwright() as pw:
     page.evaluate('p=>{window.testPending={id:"123",request:p}}',req)
     rejected=page.evaluate('h=>{try{applyHandoff({...h,source_run_id:"124"},window.testPending);return false}catch{return true}}',handoff)
     assert rejected
+    page.fill('#ticket2','一般')
+    assert page.evaluate('h=>{try{applyHandoff(h,window.testPending);return false}catch{return true}}',handoff)
+    page.fill('#ticket2','大学生')
     page.evaluate('h=>applyHandoff(h,window.testPending)',handoff)
     assert not page.locator('#checkoutCopy').is_disabled()
     assert page.input_value('#showing')=='a'*64
