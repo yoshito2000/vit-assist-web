@@ -29,23 +29,23 @@ function validateCatalog(data,pending) {
 const REPO="yoshito2000/vit-assist", API="https://api.github.com/repos/"+REPO, GH="https://github.com/"+REPO;
 const $=id=>document.getElementById(id);
 let token="", theaters={}, rows=[], pending=null, busy=false, ready=false, confirmSent=false;
-const controls=["preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts","saveDraft","loadDraft","deleteDraft","resolveDispatch","connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","checkoutCopy","resume","import"];
+const controls=["preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts","saveDraft","loadDraft","deleteDraft","resolveDispatch","saleRule","saleSource","saleVerified","memberEligible","salesChannel","windowStart","windowEnd","draftVersion","draftFormat","connect","disconnect","token","theater","day","catalog","movie","showing","count","ticket1","ticket2","preference","exact","mode","wait","approve","submit","copy","checkoutCopy","resume","import"];
 function status(message,state=""){ $("status").textContent=message; $("status").dataset.state=state; }
 function jstDate(offset=0){const d=new Date(Date.now()+offset*86400000);return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
 function opt(label,value){const o=document.createElement("option");o.textContent=label;o.value=value;return o}
 function fill(id,placeholder,options){const e=$(id);e.replaceChildren(opt(placeholder,""));for(const [label,value] of options)e.append(opt(label,value));}
 function selected(){return rows.find(r=>r.request.selection_id===$("showing").value)}
-function draft(){const r=selected();return VitPreregistration.validateDraft({schema:"vit-preregistration-v1",theater:$("theater").value,day:$("day").value,title:$("preregister").checked?$("draftTitle").value:r?.title,preferred:$("preregister").checked?$("draftTime").value:r?.request.preferred,screen:$("preregister").checked?$("draftScreen").value:r?.screen,kinds:[$("ticket1").value,...($("count").value==="2"?[$("ticket2").value]:[])],preference:$("preference").value,seatText:$("exact").value,plan:$("salePlan").value,sale_at:$("specialSale").value?$("specialSale").value+"+09:00":"",wait:$("wait").checked,poll_attempts:Number($("pollAttempts").value)},theaters)}
+function draft(){if(Boolean($("windowStart").value)!==Boolean($("windowEnd").value))throw Error("希望時間帯は開始と終了を両方入力してください");const r=selected();return VitPreregistration.validateDraft({schema:"vit-preregistration-v1",window:$("windowStart").value&&$("windowEnd").value?[$("windowStart").value,$("windowEnd").value]:null,version:$("draftVersion").value,format:$("draftFormat").value,sale_rule:$("saleRule").value||null,sale_source_url:$("saleSource").value||null,sale_verified_at:$("saleVerified").value?$("saleVerified").value+"+09:00":null,member_early_eligible:$("memberEligible").value==="unknown"?null:$("memberEligible").value==="true",sales_channel:$("salesChannel").value,theater:$("theater").value,day:$("day").value,title:$("preregister").checked?$("draftTitle").value:r?.title,preferred:$("preregister").checked?$("draftTime").value:r?.request.preferred,screen:$("preregister").checked?$("draftScreen").value:r?.screen,kinds:[$("ticket1").value,...($("count").value==="2"?[$("ticket2").value]:[])],preference:$("preference").value,seatText:$("exact").value,plan:$("salePlan").value,sale_at:$("specialSale").value?$("specialSale").value+"+09:00":"",wait:$("wait").checked,poll_attempts:Number($("pollAttempts").value)},theaters)}
 function request(){
  if($("preregister").checked)return VitPreregistration.toRequest(draft(),theaters);
  const r=makeRequest(selected(),$("theater").value,$("day").value,[$("ticket1").value,...($("count").value==="2"?[$("ticket2").value]:[])],$("preference").value,$("exact").value,$("mode").value,$("wait").checked);
- const d=draft();return {...r,plan:d.plan,sale_at:d.sale_at||null,poll_attempts:d.poll_attempts};
+ const d=draft();return {...r,plan:d.plan,sale_at:d.sale_at||null,poll_attempts:d.poll_attempts,version:d.version,format:d.format,...VitPreregistration.saleMetadata(d)};
 }
 function refresh(){
   $("draftfields").hidden=!$("preregister").checked;
   $("selection").hidden=$("preregister").checked;
   if($("preregister").checked)$("mode").value="CONFIRM";
-  try{$("saleDisplay").textContent="販売開始："+VitPreregistration.saleLabel(VitPreregistration.saleTime($("day").value,$("salePlan").value,$("specialSale").value?$("specialSale").value+"+09:00":""))}catch(e){$("saleDisplay").textContent=e.message}
+  try{$("saleDisplay").textContent="販売開始："+VitPreregistration.saleLabel(VitPreregistration.saleTime($("day").value,$("salePlan").value,$("specialSale").value?$("specialSale").value+"+09:00":"",$("memberEligible").value==="true",$("saleRule").value||null))}catch(e){$("saleDisplay").textContent=e.message}
   $("second").hidden=$("count").value!=="2";
   $("exactwrap").hidden=$("preference").value!=="exact";
   $("waitwrap").hidden=$("mode").value!=="CONFIRM";
@@ -63,7 +63,7 @@ function refresh(){
   $("catalog").disabled=!token||!ready||!$("theater").value||!$("day").value||active||uncertain;
   $("movie").disabled=rows.length===0;
   $("showing").disabled=!$("movie").value||rows.length===0;
-  $("submit").disabled=!token||!value||!$("approve").checked||confirmSent||active||uncertain;
+  $("submit").disabled=!token||!value||!$("approve").checked||confirmSent||active||uncertain||$("preregister").checked;
   $("copy").disabled=!value;
   $("checkoutCopy").disabled=true;
   if(value){try{makeReviewHandoff(value,selected()?.screen);$("checkoutCopy").disabled=false}catch{}}
@@ -152,7 +152,14 @@ async function readZip(buffer,fileName="catalog.json"){
 }
 function applyCatalog(data,p){
   if(p.theater!==$("theater").value||p.day!==$("day").value)throw Error("劇場・日付が変更されました");
-  rows=validateCatalog(data,p);fill("movie","作品を選択",[...new Set(rows.map(r=>r.title))].map(t=>[t,t]));fill("showing","上映回を選択",[]);$("approve").checked=false;confirmSent=false;$("importwrap").hidden=true;refresh();
+  rows=validateCatalog(data,p);
+  if($("preregister").checked){
+    const d=draft(),norm=s=>s.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
+    rows=rows.filter(r=>norm(r.title)===norm(d.title)&&(!d.window||d.window[0]<=r.request.preferred&&r.request.preferred<=d.window[1])&&[d.version,d.format].every(v=>v==="指定なし"||norm(r.title+" "+(r.equipment||"")).includes(norm(v))));
+    if(!rows.length)throw Error("希望条件に一致する公式上映回が未掲載です。条件は保存したまま、公式発表を確認してください");
+    $("preregister").checked=false;
+  }
+  fill("movie","作品を選択",[...new Set(rows.map(r=>r.title))].map(t=>[t,t]));fill("showing","上映回を選択",[]);$("approve").checked=false;confirmSent=false;$("importwrap").hidden=true;refresh();
 }
 $("connect").addEventListener("click",()=>withBusy(async()=>{
   const entered=$("token").value.trim();$("token").value="";
@@ -169,13 +176,14 @@ $("catalog").addEventListener("click",()=>withBusy(async()=>{
 }));
 $("movie").addEventListener("change",()=>{fill("showing","上映回を選択",rows.filter(r=>r.title===$("movie").value).map(r=>[r.display,r.request.selection_id]));$("showdetail").textContent="上映回を選択してください。";clearApproval()});
 $("showing").addEventListener("change",()=>{const r=selected();$("showdetail").textContent=r?r.screen+" / "+r.status+"（取得時点）・個別座席と料金は未確認。":"上映回を選択してください。";clearApproval()});
-for(const id of ["count","ticket1","ticket2","preference","exact","mode","wait","preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts"])$(id).addEventListener("input",clearApproval);
+for(const id of ["count","ticket1","ticket2","preference","exact","mode","wait","preregister","draftTitle","draftTime","draftScreen","salePlan","specialSale","pollAttempts","saleRule","saleSource","saleVerified","memberEligible","salesChannel","windowStart","windowEnd","draftVersion","draftFormat"])$(id).addEventListener("input",clearApproval);
 $("approve").addEventListener("change",refresh);
 $("submit").addEventListener("click",()=>withBusy(async()=>{
   if(pending&&!pending.finished&&(pending.kind==="assist"||!pending.importable))throw Error("実行中です。同じ実行の状態を確認してください");
   if(!$("approve").checked||confirmSent)throw Error("条件の確認が必要です");
-  const data=request();if(new Date(data.day+"T"+data.preferred+":00+09:00").getTime()<=Date.now())throw Error("上映開始済みです。候補を取り直してください");
-  if(data.wait&&VitPreregistration.saleTime(data.day,data.plan,data.sale_at||"")-Date.now()>600000)throw Error("販売開始まで10分以上あります。条件を保存し、開始5〜10分前に起動してください");
+  if($("preregister").checked)throw Error("先に上映候補を取得し、公式上映回を選択してください");
+  const data=request();VitPreregistration.executionReady(data);if(new Date(data.day+"T"+data.preferred+":00+09:00").getTime()<=Date.now())throw Error("上映開始済みです。候補を取り直してください");
+  if(data.wait&&VitPreregistration.saleTime(data.day,data.plan,data.sale_at||"",data.member_early_eligible,data.sale_rule)-Date.now()>600000)throw Error("販売開始まで10分以上あります。条件を保存し、開始5〜10分前に起動してください");
   confirmSent=true;$("approve").checked=false;
   status("購入支援を受け付けています…");
   const p=await dispatch("vit.yml",{request:JSON.stringify(data)},"assist");await watch(p);
@@ -192,7 +200,7 @@ fetch("theaters.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return
 refresh();
 
 $("saveDraft").addEventListener("click",()=>withBusy(async()=>{localStorage.setItem("vit-preregistration-v1",JSON.stringify(draft()));status("条件を保存しました。販売開始前に読み込み、Actionsを起動してください。","ok")}));
-$("loadDraft").addEventListener("click",()=>withBusy(async()=>{const d=VitPreregistration.validateDraft(JSON.parse(localStorage.getItem("vit-preregistration-v1")),theaters);invalidate();$("preregister").checked=true;$("theater").value=d.theater;$("day").value=d.day;$("draftTitle").value=d.title;$("draftTime").value=d.preferred;$("draftScreen").value=d.screen;$("count").value=String(d.kinds.length);$("ticket1").value=d.kinds[0];$("ticket2").value=d.kinds[1]||"一般";$("preference").value=d.preference;$("exact").value=d.seatText;$("salePlan").value=d.plan;$("specialSale").value=d.sale_at?new Date(Date.parse(d.sale_at)+9*3600000).toISOString().slice(0,16):"";$("wait").checked=d.wait;$("pollAttempts").value=String(d.poll_attempts);official();status("条件を読み込みました。公式発表と販売日時を確認してください。","ok")}));
+$("loadDraft").addEventListener("click",()=>withBusy(async()=>{const d=VitPreregistration.validateDraft(JSON.parse(localStorage.getItem("vit-preregistration-v1")),theaters);invalidate();$("preregister").checked=true;$("theater").value=d.theater;$("day").value=d.day;$("draftTitle").value=d.title;$("draftTime").value=d.preferred;$("draftScreen").value=d.screen;$("count").value=String(d.kinds.length);$("ticket1").value=d.kinds[0];$("ticket2").value=d.kinds[1]||"一般";$("preference").value=d.preference;$("exact").value=d.seatText;$("salePlan").value=d.plan;$("specialSale").value=d.sale_at?new Date(Date.parse(d.sale_at)+9*3600000).toISOString().slice(0,16):"";$("wait").checked=d.wait;$("pollAttempts").value="1";$("saleRule").value=d.sale_rule||"";$("saleSource").value=d.sale_source_url||"";$("saleVerified").value=d.sale_verified_at?new Date(Date.parse(d.sale_verified_at)+9*3600000).toISOString().slice(0,16):"";$("memberEligible").value=d.member_early_eligible===null?"unknown":String(d.member_early_eligible);$("salesChannel").value=d.sales_channel;$("windowStart").value=d.window?.[0]||"";$("windowEnd").value=d.window?.[1]||"";$("draftVersion").value=d.version;$("draftFormat").value=d.format;official();status("条件を読み込みました。公式発表と販売日時を確認してください。","ok")}));
 $("deleteDraft").addEventListener("click",()=>withBusy(async()=>{localStorage.removeItem("vit-preregistration-v1");status("保存した条件を削除しました。","ok")}));
 
 function applyHandoff(h,p){

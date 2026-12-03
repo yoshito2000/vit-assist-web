@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     assert page.locator('#copy').is_disabled()
     page.fill('#draftTime','12:00');page.select_option('#count','2');page.fill('#ticket2','大学生')
     page.select_option('#preference','exact');page.fill('#exact','F12,F13')
-    page.fill('#specialSale','2027-01-05T18:30');page.check('#wait');page.select_option('#pollAttempts','3')
+    page.fill('#specialSale','2027-01-05T18:30');page.check('#wait');page.select_option('#pollAttempts','1')
     page.click('#saveDraft')
     saved=page.evaluate('JSON.parse(localStorage.getItem("vit-preregistration-v1"))')
     assert saved['sale_at']=='2027-01-05T18:30+09:00'
@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     assert page.input_value('#exact')=='F12,F13'
     assert page.input_value('#specialSale')=='2027-01-05T18:30'
     req=page.evaluate('request()')
-    assert req['selection_id'] is None and req['poll_attempts']==3
+    assert req['selection_id'] is None and req['poll_attempts']==1
     assert req['max_yen']==5000 and req['mode']=='CONFIRM'
     # Artifact binding: reject another Actions run before enabling checkout copy.
     handoff=page.evaluate('({...makeCheckoutHandoff({...request(),selection_id:"a".repeat(64)},"スクリーン7"),source_run_id:"123"})')
