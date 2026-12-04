@@ -29,7 +29,7 @@ with sync_playwright() as pw:
         for name in ['index.html','app.js','checkout.js','preregistration.js','style.css','theaters.json']:
             with urlopen(public_url+name,timeout=20) as response:actual=response.read()
             assert hashlib.sha256(actual).digest()==hashlib.sha256((root/name).read_bytes()).digest(),name+' deployed content mismatch'
-        print('Published asset hashes match checkout; production SHA 6e7fe146ba2052b2acfc7efb778fa92488c6fe3e')
+        print('Published asset hashes match tested checkout')
     page.goto(public_url if public else f'http://127.0.0.1:{server.server_port}/')
     page.wait_for_function('document.querySelector("#theater").disabled === false')
     page.select_option('#theater',label='TOHOシネマズ 新宿')
