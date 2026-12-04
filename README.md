@@ -16,3 +16,18 @@ Safariで自分の公開URLを開き、対象 `vit-assist` のみに限定した
 
 ## 購入照合（開発ブランチ）
 座席番号指定のみコピー可能。iPhoneの映画購入照合はテスト用JSONで実機成功済み。Webからの独立した条件コピーは未検証。自動選択・決済は行わない。今回の追加模擬検証8件。mainへの反映前に確認が必要。
+
+
+## checkout-integration：販売開始前の条件登録（本番未反映）
+
+`preregistration.js` と事前登録UIを追加。上映情報が未掲載でも正式作品名・希望日時・券種・座席条件を端末に保存できます。時刻未定なら保存のみで、起動は拒否します。通常/会員先行/特別販売の時刻をJSTで表示します。保存だけでは自動起動されません。
+
+標準1回、選択時は最大3回・15秒間隔の公開販売状況確認をbackendへ依頼します。公式許可頻度を確認したものではありません。曖昧な作品・上映回、HTTPエラー・待機列は停止します。公式購入操作・座席確保・決済はこのWebから行いません。
+
+GitHub受付応答が不明なら端末に記録し、ページを再読み込みしても再送を停止します。Actions一覧で結果を確認した後だけ明示的に解除してください。保存済み実行を再確認でき、接続トークンは保存しません。
+
+CONFIRM成功後の `purchase-handoff/handoff.json` はrun_idと元条件を照合して取り込みます。ゲスト・座席番号指定で最終照合JSONをコピーできます。会員先行は公式ログインを伴う手動経路であり、現行ゲスト用の購入照合契約へ偽装しません。
+
+テスト：`node test-preregistration.cjs`。画面操作は `python -m pip install playwright==1.62.0`、`python -m playwright install chromium` の後 `python tests/test_ui.py`。HTTPサーバーはlocalhostのみ、外部通信を遮断したChromium・幅393pxで実施し、iPhone Safari実機試験ではありません。
+
+本番反映にはbackendとWeb両方のレビュー・承認が必要です。backendを先に反映してください。詳細・残課題・iPhone手順は非公開backendの `docs/development-handoff-2026-12-03.md` を参照。
