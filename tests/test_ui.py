@@ -51,6 +51,10 @@ with sync_playwright() as pw:
     page.fill('#ticket2','大学生')
     page.evaluate('h=>applyHandoff(h,window.testPending)',handoff)
     assert not page.locator('#checkoutCopy').is_disabled()
+    page.select_option('#salePlan','premium')
+    assert page.locator('#checkoutCopy').is_disabled()
+    page.select_option('#salePlan','guest')
+    assert not page.locator('#checkoutCopy').is_disabled()
     assert page.input_value('#showing')=='a'*64
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.click('#deleteDraft')
