@@ -1,6 +1,9 @@
 """Local Chromium mobile-viewport test; no official-site or GitHub requests."""
 import functools
 import json
+import os
+import hashlib
+from urllib.request import urlopen
 import threading
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -15,8 +18,19 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    page.route('https://**/*',lambda route:route.abort())
-    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    public=os.getenv('VIT_PUBLIC_TEST')=='1'
+    public_url='https://yoshito2000.github.io/vit-assist-web/'
+    forbidden=[]
+    def gate(route):
+        if public and route.request.url.startswith(public_url) and route.request.method=='GET':route.continue_()
+        else:forbidden.append(route.request.url);route.abort()
+    page.route('https://**/*',gate)
+    if public:
+        for name in ['index.html','app.js','checkout.js','preregistration.js','style.css','theaters.json']:
+            with urlopen(public_url+name,timeout=20) as response:actual=response.read()
+            assert hashlib.sha256(actual).digest()==hashlib.sha256((root/name).read_bytes()).digest(),name+' deployed content mismatch'
+        print('Published asset hashes match tested checkout')
+    page.goto(public_url if public else f'http://127.0.0.1:{server.server_port}/')
     page.wait_for_function('document.querySelector("#theater").disabled === false')
     page.select_option('#theater',label='TOHOシネマズ 新宿')
     page.fill('#day','2027-01-10')
@@ -80,6 +94,7 @@ with sync_playwright() as pw:
     assert '定刻起動＝' in page.inner_text('body')
     assert '本システムにはありません' in page.inner_text('body')
     assert 'ゲスト購入・座席番号指定のみ対応' in page.inner_text('body')
+    assert not forbidden,forbidden
     assert not errors,errors
     browser.close()
 server.shutdown()
